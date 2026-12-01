@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photosynthesis, Conductance, and Energy Balance Model</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --accent:#3e068d; --bg2:#f6f8fa; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:20px; font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:#fff; }
+  header { display:flex; align-items:center; gap:16px; margin-bottom:16px; }
+  h1 { font-size:26px; margin:0; font-weight:500; }
+  h3 { font-size:20px; margin:18px 0 8px; font-weight:500; }
+  button { font:inherit; padding:5px 12px; border:1px solid #bbb; border-radius:5px; background:#f9f9f9; cursor:pointer; }
+  button:hover { background:#eee; }
+  .layout { display:grid; grid-template-columns:minmax(260px,320px) 1fr; gap:24px; align-items:start; }
+  aside { background:var(--bg2); border:1px solid var(--line); border-radius:6px; padding:14px; }
+  .ctl { margin:0 0 12px; position:relative; }
+  .ctl label { display:flex; justify-content:space-between; gap:8px; font-weight:600; cursor:help; }
+  .ctl output { font-variant-numeric:tabular-nums; font-weight:600; color:var(--accent); }
+  .ctl input[type=range] { width:100%; accent-color:var(--accent); }
+  .ctl input[type=number] { width:100%; padding:4px 6px; border:1px solid #bbb; border-radius:4px; font:inherit; }
+  .ends { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+  .tip { display:none; position:absolute; z-index:20; left:100%; top:0; margin-left:8px; width:260px; background:#222; color:#fff; padding:6px 9px; border-radius:4px; font-size:12px; font-weight:400; pointer-events:none; }
+  .ctl:hover .tip { display:block; }
+  .row { display:grid; gap:10px; }
+  .r3 { grid-template-columns:repeat(3,1fr); }
+  .r5 { grid-template-columns:repeat(5,1fr); }
+  .plot { width:100%; }
+  .r5 + .r5 { margin-top:14px; }
+  .small { height:250px; }
+  .env { height:230px; }
+  .center { text-align:center; margin-top:8px; }
+  .check { display:flex; align-items:center; gap:6px; margin:4px 0; }
+  #notice { display:none; background:#fde8e8; border:1px solid #e0a0a0; color:#8a1f1f; padding:8px 12px; border-radius:5px; margin-bottom:10px; }
+  dialog { max-width:640px; border:1px solid #888; border-radius:8px; padding:0; }
+  dialog .hd { padding:14px 18px; font-size:18px; font-weight:600; border-bottom:1px solid var(--line); }
+  dialog .bd { padding:14px 18px; }
+  dialog .ft { padding:10px 18px; text-align:right; border-top:1px solid var(--line); }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  @media (max-width:900px) { .layout { grid-template-columns:1fr; } .r5 { grid-template-columns:repeat(2,1fr); } .tip { display:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <button id="info_button">Info</button>
+  <h1>Photosynthesis, Conductance, and Energy Balance Model</h1>
+</header>
+<div class="layout">
+  <aside id="side"></aside>
+  <section>
+    <div id="notice">No convergence reached after maximum iterations</div>
+    <h3>Model output</h3>
+    <label class="check"><input type="checkbox" id="swap_axes"> Swap X and Y axis</label>
+    <div id="p_photo" class="plot" style="height:420px"></div>
+    <div class="row r3">
+      <div id="p_gs" class="plot small"></div>
+      <div id="p_gb" class="plot small"></div>
+      <div id="p_tl" class="plot small"></div>
+    </div>
+    <div class="center"><button id="gbw_info">Info</button></div>
+    <h3>Environmental input</h3>
+    <button id="env_info">Info</button>
+    <div class="row r5" style="margin-top:8px">
+      <div id="p_h2ob" class="plot env"></div>
+      <div id="p_wind" class="plot env"></div>
+      <div id="p_temp" class="plot env"></div>
+      <div id="p_co2" class="plot env"></div>
+      <div id="p_par" class="plot env"></div>
+    </div>
+    <div class="row r5" id="adjust"></div>
+    <div style="margin-top:8px"><button id="reset_adjustments">Reset adjustments</button></div>
+  </section>
+</div>
+
+<dialog id="dlg"><div class="hd" id="dlg_t"></div><div class="bd" id="dlg_b"></div><div class="ft"><button id="dlg_c">Close</button></div></dialog>
+
+<script src="plotly.min.js"></script>
+<script src="data.js"></script>
+<script src="model.js"></script>
+<script>
+(function () {
+  const D = window.PROFILE_DATA;
+  const kSunDefault = 1 / (500 / 120 * 0.47);
+  const dec = (s) => (String(s).split('.')[1] || '').length;
+  const V = {};            // current values
+  const setters = {};      // key -> function(value)
+
+  function makeSlider(parent, key, label, min, max, step, def, tip) {
+    V[key] = def;
+    const d = dec(step);
+    const el = document.createElement('div'); el.className = 'ctl';
+    el.innerHTML = '<label for="s-' + key + '"><span>' + label + '</span><output>' + def.toFixed(d) + '</output></label>' +
+      '<input type="range" id="s-' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + def + '">' +
+      '<div class="ends"><span>' + min + '</span><span>' + max + '</span></div>' + (tip ? '<div class="tip">' + tip + '</div>' : '');
+    parent.appendChild(el);
+    const inp = el.querySelector('input'), out = el.querySelector('output');
+    inp.addEventListener('input', () => { V[key] = parseFloat(inp.value); out.textContent = V[key].toFixed(d); schedule(); });
+    setters[key] = (v) => { inp.value = v; V[key] = v; out.textContent = v.toFixed(d); };
+  }
+  function makeNumber(parent, key, label, min, max, step, def, tip) {
+    V[key] = def;
+    const el = document.createElement('div'); el.className = 'ctl';
+    el.innerHTML = '<label for="n-' + key + '"><span>' + label + '</span></label>' +
+      '<input type="number" id="n-' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + def + '">' +
+      (tip ? '<div class="tip">' + tip + '</div>' : '');
+    parent.appendChild(el);
+    const inp = el.querySelector('input');
+    inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (!isNaN(v)) { V[key] = v; schedule(); } });
+    setters[key] = (v) => { inp.value = v; V[key] = v; };
+  }
+
+  const side = document.getElementById('side');
+  makeNumber(side, 'H0_80', 'Canopy Height (m) (currently fixed)', 0.8, 0.8, 0.1, 0.8, 'Height of the plant canopy in meters.');
+  makeSlider(side, 'leaf_width', 'Leaf Width (m)', 0.005, 0.25, 0.001, 0.05, 'Width of the leaf (in meters). Is used in the gb calculation together with wind speed and affects gas- and heat exchange.');
+  makeSlider(side, 'empirical_factor', 'Empirical Factor for gb', 1, 1.5, 0.01, 1, 'Adjust this factor to multiply gb, to account for turbulent leaf boundary layers (according to Jones, 2012). Default is 1 (laminar boundary layer).');
+  makeSlider(side, 'Vcmax25', 'Vcmax25', 50, 300, 1, 140, 'Maximum rate of carboxylation at 25°C (in μmol m⁻² s⁻¹).');
+  makeSlider(side, 'Jmax25', 'Jmax25', 50, 300, 1, 220, 'Maximum electron transport rate at 25°C (in μmol m⁻² s⁻¹).');
+  makeSlider(side, 'Abs', 'Abs', 0.5, 1.0, 0.01, 0.86, 'Leaf absorptance, the fraction of incoming light absorbed by the leaf.');
+  makeSlider(side, 'Abssw', 'Abssw', 0.1, 1.0, 0.01, 0.5, 'Shortwave absorptance, the fraction of incoming shortwave radiation absorbed by the leaf.');
+  makeSlider(side, 'Rd25', 'Rd25', 0.1, 2.0, 0.1, 0.9, 'Rate of dark respiration at 25°C (in μmol m⁻² s⁻¹).');
+  makeSlider(side, 'gm25', 'gm25', 1, 10, 0.1, 5, 'Mesophyll conductance to CO₂ at 25°C (in μmol m⁻² s⁻¹).');
+  makeSlider(side, 'g0', 'g0', 0.001, 0.1, 0.001, 0.02, 'Minimum stomatal conductance (in mol m⁻² s⁻¹).');
+  makeSlider(side, 'g1', 'g1', 4, 10, 0.1, 7.38, 'Slope parameter in the stomatal conductance model.');
+  makeNumber(side, 'Curv', 'Curv', 0.4, 0.9, 0.025, 0.7, 'Curvature factor for electron transport rate.');
+  makeNumber(side, 'kSun', 'kSun', 0.1, 1, 0.025, kSunDefault, 'Conversion factor for solar radiation. Change this for LEDs.');
+  makeNumber(side, 'Ds0', 'Ds0', 0.1, 2.5, 0.1, 2, 'Reference vapour pressure deficit (VPD) in kPa.');
+  const resetBtn = document.createElement('button'); resetBtn.textContent = 'Reset to default values'; side.appendChild(resetBtn);
+  resetBtn.addEventListener('click', () => {
+    // same set of inputs as the original app's reset button
+    setters.H0_80(0.8); setters.leaf_width(0.05); setters.Vcmax25(140); setters.Jmax25(220); setters.Abs(0.86);
+    setters.Abssw(0.5); setters.Rd25(0.9); setters.gm25(5); setters.g0(0.02); setters.g1(7.38); schedule();
+  });
+
+  const adj = document.getElementById('adjust');
+  const mk = (key, label, min, max, step, def) => { const c = document.createElement('div'); adj.appendChild(c); makeSlider(c, key, label, min, max, step, def); };
+  mk('adjust_h2ob', 'Adjust water vapour (±40%)', -40, 40, 1, 0);
+  mk('adjust_wind', 'Adjust wind speed (±90%)', -90, 90, 1, 0);
+  mk('adjust_temp', 'Adjust temperature (±40%)', -40, 40, 1, 0);
+  mk('adjust_co2b', 'Adjust CO₂  (±20%)', -20, 20, 1, 0);
+  mk('PAR_top', 'Adjust top canopy PAR ', 200, 2000, 50, 1600);
+  document.getElementById('reset_adjustments').addEventListener('click', () => {
+    setters.adjust_h2ob(0); setters.adjust_co2b(0); setters.adjust_temp(0); setters.adjust_wind(0); setters.PAR_top(1600); schedule();
+  });
+  document.getElementById('swap_axes').addEventListener('change', schedule);
+
+  // ---- dialogs
+  const dlg = document.getElementById('dlg');
+  const show = (t, html) => { document.getElementById('dlg_t').textContent = t; document.getElementById('dlg_b').innerHTML = html; dlg.showModal(); };
+  document.getElementById('dlg_c').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  document.getElementById('info_button').addEventListener('click', () => show('Model information',
+    '<p>This model calculates photosynthesis, stomatal conductance and leaf temperature by combining the FvCB model with a stomatal conductance model and energy balance model. All conductances (gb, gs, gm) from the air to the chloroplast are included. The model is solved with an iterative approach (Newton-Raphson method). It uses vertical profiles measured in a wheat canopy as input to show the combined effects of microclimatic gradients and the boundary layer, but does not include scaling of the parameter values with depth, and is therefore not a prediction of whole plant photosynthesis. This web page is part of the publication: </p>'));
+  document.getElementById('env_info').addEventListener('click', () => show('Environmental Inputs',
+    '<p>Environmental inputs are measured profiles in wheat from REF1 and takes an average value between all observations between 12:00 and 16:00. The PAR profile is calculated from a wheat profile from REF2 and rescaling for a height of 0.80m. <br><br>REF1: https://doi.org/10.5194/bg-17-4375-2020<br> REF2: https://doi.org/10.1104/pp.15.00722</p>'));
+  document.getElementById('gbw_info').addEventListener('click', () => show('Information about boundary Layer conductance calculation (gbw)',
+    '<p>The boundary layer conductance (<i>gb</i>) is calculated assuming laminar boundary layer conditions and only forced convection, using classical heat transfer theory from flat plates. The mean length in the direction of the airflow is assumed to be the leaf width.</p><p>You can adjust the boundary layer conductance by including turbulent conditions through an empirical factor (1 to 1.5). This factor accounts for deviations from ideal laminar conditions.</p>'));
+
+  // ---- plots
+  const PURPLE = '#3e068d', SALMON = '#FF8C69';
+  const cfg = { responsive: true, displaylogo: false, displayModeBar: false };
+  const base = (xt, yt, extra) => Object.assign({
+    margin: { t: 10, r: 10, b: 50, l: 60 }, xaxis: { title: { text: xt }, showline: true, linecolor: '#000', zeroline: false },
+    yaxis: { title: { text: yt }, showline: true, linecolor: '#000', zeroline: false }, showlegend: false,
+    paper_bgcolor: '#fff', plot_bgcolor: '#fff', font: { size: 12 },
+  }, extra || {});
+  const draw = (id, data, layout) => Plotly.react(id, data, layout, cfg);
+
+  function render() {
+    const swap = document.getElementById('swap_axes').checked;
+    const n = ShinyModel.computeProfile(D, V, false);
+    const inf = ShinyModel.computeProfile(D, V, true);
+    document.getElementById('notice').style.display = (n.converged && inf.converged) ? 'none' : 'block';
+    const H = 'Height (m)';
+    const lab = { A: 'A (μmol CO₂ m⁻² s⁻¹)', gs: 'gs (mol m⁻² s⁻¹)', gb: 'gb (mol m⁻² s⁻¹)', Tl: 'Leaf Temperature (°C)' };
+    const xy = (xs, ys) => (swap ? { x: ys, y: xs } : { x: xs, y: ys });
+    const axes = (key) => swap ? [lab[key], H] : [H, lab[key]];
+    const pts = (series, color) => Object.assign(xy(n.X, series), { type: 'scatter', mode: 'markers', marker: { color, size: 6 } });
+
+    // photosynthesis (points + line for calculated gb, line for infinite gb)
+    const [px, py] = axes('A');
+    draw('p_photo', [
+      Object.assign(xy(n.X, n.A), { type: 'scatter', mode: 'lines+markers', name: 'Calculated gb', line: { color: PURPLE, width: 2 }, marker: { color: '#000', size: 6 } }),
+      Object.assign(xy(inf.X, inf.A), { type: 'scatter', mode: 'lines', name: 'Infinite gb', line: { color: SALMON, width: 2 } }),
+    ], base(px, py, { showlegend: true, legend: { orientation: 'h', x: 0.5, y: 0.2, xanchor: 'center', bgcolor: '#fff', bordercolor: '#000', borderwidth: 1 }, margin: { t: 10, r: 10, b: 55, l: 65 } }));
+
+    const two = (key, id) => {
+      const [x, y] = axes(key);
+      draw(id, [
+        Object.assign(xy(n.X, n[key]), { type: 'scatter', mode: 'markers', marker: { color: PURPLE, size: 6 } }),
+        Object.assign(xy(inf.X, inf[key]), { type: 'scatter', mode: 'markers', marker: { color: SALMON, size: 6 } }),
+      ], base(x, y));
+    };
+    two('gs', 'p_gs');
+    two('Tl', 'p_tl');
+    const gbHalf = n.gb.map((g) => g / 2);   // the original app plots gb/2
+    const [gx, gy] = axes('gb');
+    draw('p_gb', [Object.assign(xy(n.X, gbHalf), { type: 'scatter', mode: 'markers', marker: { color: PURPLE, size: 6 } })], base(gx, gy));
+
+    // environmental profiles (adjusted)
+    const a = { h: 1 + V.adjust_h2ob / 100, c: 1 + V.adjust_co2b / 100, t: 1 + V.adjust_temp / 100, w: 1 + V.adjust_wind / 100 };
+    const env = (id, xs, xt, showY) => draw(id, [{ x: xs, y: D.X, type: 'scatter', mode: 'markers', marker: { color: '#000', size: 6 } }],
+      base(xt, showY ? H : '', showY ? {} : { yaxis: { showticklabels: false, showline: true, linecolor: '#fff', ticks: '', zeroline: false, title: { text: '' } }, margin: { t: 10, r: 10, b: 50, l: 15 } }));
+    env('p_h2ob', D.H2OB_mean.map((v) => v * a.h), 'Water vapour (PPMv)', true);
+    env('p_wind', D.Aux2_mean.map((v) => v * a.w), 'Wind speed (m s⁻¹)', false);
+    env('p_temp', D.FW_DIFF2_mean.map((v) => v * a.t), 'Air temperature (°C)', false);
+    env('p_co2', D.CO2B_mean.map((v) => v * a.c), '[CO2] (μmol mol⁻¹)', false);
+    env('p_par', D.X.map((z) => ShinyModel.calculatePARCanopy(V.PAR_top, z, V.H0_80)), 'PAR (μmol m⁻² s⁻¹)', false);
+  }
+
+  let timer = null;
+  function schedule() { if (timer) clearTimeout(timer); timer = setTimeout(() => { timer = null; render(); }, 120); }
+  render();
+  window.addEventListener('resize', () => ['p_photo','p_gs','p_gb','p_tl','p_h2ob','p_wind','p_temp','p_co2','p_par'].forEach((i) => Plotly.Plots.resize(i)));
+})();
+</script>
+</body>
+</html>
