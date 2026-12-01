@@ -33,6 +33,7 @@
   .env { height:230px; }
   .center { text-align:center; margin-top:8px; }
   .check { display:flex; align-items:center; gap:6px; margin:4px 0; }
+  #warn { display:none; background:#fff4d6; border:1px solid #e0c060; color:#6b4e00; padding:8px 12px; border-radius:5px; margin-bottom:10px; }
   #notice { display:none; background:#fde8e8; border:1px solid #e0a0a0; color:#8a1f1f; padding:8px 12px; border-radius:5px; margin-bottom:10px; }
   dialog { max-width:640px; border:1px solid #888; border-radius:8px; padding:0; }
   dialog .hd { padding:14px 18px; font-size:18px; font-weight:600; border-bottom:1px solid var(--line); }
@@ -51,6 +52,7 @@
   <aside id="side"></aside>
   <section>
     <div id="notice">No convergence reached after maximum iterations</div>
+    <div id="warn">Warning: with these parameter values the model gives an unrealistic result (runaway leaf temperature with collapsing gs and A, mostly at the top of the canopy). Treat the output as invalid and try less extreme values, for example a smaller leaf width, a lower Abssw, or a lower PAR.</div>
     <h3>Model output</h3>
     <label class="check"><input type="checkbox" id="swap_axes"> Swap X and Y axis</label>
     <div id="p_photo" class="plot" style="height:420px"></div>
@@ -172,6 +174,7 @@
     const n = ShinyModel.computeProfile(D, V, false);
     const inf = ShinyModel.computeProfile(D, V, true);
     document.getElementById('notice').style.display = (n.converged && inf.converged) ? 'none' : 'block';
+    document.getElementById('warn').style.display = (ShinyModel.hasBreakdown(n) || ShinyModel.hasBreakdown(inf)) ? 'block' : 'none';
     const H = 'Height (m)';
     const lab = { A: 'A (μmol CO₂ m⁻² s⁻¹)', gs: 'gs (mol m⁻² s⁻¹)', gb: 'gb (mol m⁻² s⁻¹)', Tl: 'Leaf Temperature (°C)' };
     const xy = (xs, ys) => (swap ? { x: ys, y: xs } : { x: xs, y: ys });

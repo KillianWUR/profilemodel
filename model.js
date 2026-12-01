@@ -138,7 +138,7 @@
     const n = data.X.length;
     const adjH = 1 + inp.adjust_h2ob / 100, adjC = 1 + inp.adjust_co2b / 100,
       adjT = 1 + inp.adjust_temp / 100, adjW = 1 + inp.adjust_wind / 100;
-    const out = { X: [], PAR: [], RH: [], gb: [], Ci: [], Tl: [], gs: [], A: [], converged: true };
+    const out = { X: [], PAR: [], RH: [], gb: [], Ci: [], Tl: [], Tair: [], gs: [], A: [], converged: true };
     for (let i = 0; i < n; i++) {
       const H2OB = data.H2OB_mean[i] * adjH;
       const CO2B = data.CO2B_mean[i] * adjC;
@@ -151,13 +151,24 @@
         inp.Vcmax25, inp.Jmax25, inp.gm25, inp.Abs, inp.Curv, inp.Rd25, inp.Abssw, inp.kSun);
       const A = FvCB(PAR, r.Ci, r.Tl, Pa, inp.Vcmax25, inp.Jmax25, inp.gm25, inp.Abs, inp.Curv, inp.Rd25)[0];
       out.X.push(data.X[i]); out.PAR.push(PAR); out.RH.push(RH); out.gb.push(gb);
-      out.Ci.push(r.Ci); out.Tl.push(r.Tl); out.gs.push(r.gs); out.A.push(A);
+      out.Ci.push(r.Ci); out.Tl.push(r.Tl); out.Tair.push(Tair); out.gs.push(r.gs); out.A.push(A);
       if (!r.converged) out.converged = false;
     }
     return out;
   }
 
-  const api = { computeProfile, calculatePARCanopy, calculateGb };
+  // Flags a physically implausible solution: the iteration can settle on a 'runaway' state with a
+  // very hot leaf and collapsed gs/A (a leaf >15 °C above air, or A falling to under half of the
+  // row below it). Returns true if any height looks like that.
+  function hasBreakdown(out) {
+    for (let i = 0; i < out.Tl.length; i++) {
+      if (out.Tl[i] - out.Tair[i] > 15) return true;
+      if (i > 0 && out.A[i - 1] > 1 && out.A[i] < 0.5 * out.A[i - 1]) return true;
+    }
+    return false;
+  }
+
+  const api = { hasBreakdown, computeProfile, calculatePARCanopy, calculateGb };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ShinyModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
