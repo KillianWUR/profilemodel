@@ -5,9 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photosynthesis, Conductance, and Energy Balance Model</title>
 <link rel="icon" href="data:,">
+<meta name="description" content="Interactive model of steady state leaf photosynthesis, stomatal conductance, boundary layer conductance and leaf temperature at each height in a wheat canopy, with calculated versus infinite boundary layer conductance. Part of the Beyond the Boundary project (NWO Vidi), Wageningen University & Research.">
+<link rel="canonical" href="https://profilemodel.plantgasexchange.com/">
+<meta property="og:title" content="Profile model: photosynthesis, conductance and energy balance in a canopy">
+<meta property="og:description" content="Interactive model of steady state leaf photosynthesis, stomatal conductance, boundary layer conductance and leaf temperature at each height in a wheat canopy, with calculated versus infinite boundary layer conductance. Part of the Beyond the Boundary project (NWO Vidi), Wageningen University & Research.">
+<meta property="og:url" content="https://profilemodel.plantgasexchange.com/">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "WebApplication",
+ "name": "Profile model: photosynthesis, conductance and energy balance in a canopy",
+ "url": "https://profilemodel.plantgasexchange.com/",
+ "applicationCategory": "EducationalApplication",
+ "operatingSystem": "Any (web browser)",
+ "description": "Interactive model of steady state leaf photosynthesis, stomatal conductance, boundary layer conductance and leaf temperature at each height in a wheat canopy, with calculated versus infinite boundary layer conductance. Part of the Beyond the Boundary project (NWO Vidi), Wageningen University & Research.",
+ "isAccessibleForFree": true,
+ "isPartOf": {
+  "@type": "ResearchProject",
+  "name": "Beyond the boundary: smart air circulation strategies for improved light and energy use efficiency in controlled environment agriculture",
+  "url": "https://www.plantgasexchange.com/"
+ },
+ "citation": "Dupont, K., van Den Berg, T., Zhang, J., Moene, A. F., & Vialet-Chabrand, S. R. (2025). Beyond the boundary: a new road to improve photosynthesis by wind. Journal of Experimental Botany, 76(20), 5791-5813. https://doi.org/10.1093/jxb/eraf325"
+}
+</script>
+
 <style>
   :root { --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --accent:#3e068d; --bg2:#f6f8fa; }
   * { box-sizing:border-box; }
+  .about { margin:0; padding:8px 20px; color:var(--muted); font-size:13px; max-width:1200px; }
+  .about a { color:inherit; }
   body { margin:0; padding:20px; font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:#fff; }
   header { display:flex; align-items:center; gap:16px; margin-bottom:16px; }
   h1 { font-size:26px; margin:0; font-weight:500; }
@@ -48,6 +74,7 @@
   <button id="info_button">Info</button>
   <h1>Photosynthesis, Conductance, and Energy Balance Model</h1>
 </header>
+<p class="about">Calculates steady state leaf photosynthesis, stomatal conductance, boundary layer conductance and leaf temperature at each height in a wheat canopy, from measured vertical profiles of wind speed, air temperature, humidity and CO₂. The model couples the Farquhar, von Caemmerer and Berry photosynthesis model, a stomatal conductance model and a leaf energy balance, and compares the calculated boundary layer conductance with an infinite one. Part of the <a href="https://www.plantgasexchange.com/">Beyond the Boundary</a> project (NWO Vidi no. 19652, Wageningen University &amp; Research). Reference: <a href="https://doi.org/10.1093/jxb/eraf325">Dupont et al. (2025), J. Exp. Bot. 76(20)</a>.</p>
 <div class="layout">
   <aside id="side"></aside>
   <section>
